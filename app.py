@@ -23,12 +23,13 @@ import streamlit as st
 from streamlit_webrtc import webrtc_streamer, WebRtcMode
 
 import ejercicio_sentado_local_v5 as ej
+from suavizado import SuavizadorCuerpo
 
-# En la nube el CPU es lento: el modelo "lite" va mas fluido; "full" es mas preciso.
-MODELO = "lite"            # "lite" o "full"
-if MODELO == "lite":
-    ej.URL_MODELO = ej.URL_MODELO.replace("pose_landmarker_full", "pose_landmarker_lite")
-    ej.ARCHIVO_MODELO = ej.ARCHIVO_MODELO.replace("pose_landmarker_full", "pose_landmarker_lite")
+# "lite" = rapido pero tiembla mucho; "full" = mas estable (recomendado); "heavy" = el mas preciso y lento.
+MODELO = "full"
+if MODELO != "full":
+    ej.URL_MODELO = ej.URL_MODELO.replace("pose_landmarker_full", f"pose_landmarker_{MODELO}")
+    ej.ARCHIVO_MODELO = ej.ARCHIVO_MODELO.replace("pose_landmarker_full", f"pose_landmarker_{MODELO}")
 
 
 # Teclas: Streamlit reserva C (borrar cache) y R (recargar), asi que en la web
@@ -58,7 +59,10 @@ class EstadoApp:
         self.lock = threading.Lock()
         self.sesion = ej.Sesion(list(ej.EJERCICIOS)[0], "ambos")
         self.detector = None
+        self.suavizador = SuavizadorCuerpo()   # quita temblores, saltos y perdidas cortas
         self.ultimo_ts = 0
+        self.fps = 0.0                         # fotogramas por segundo que procesa el servidor
+        self._t_fps = None
         self.mensaje = ""
 
     def procesar(self, bgr):
@@ -72,6 +76,7 @@ class EstadoApp:
             sesion.revisar_descanso()
             self.ultimo_ts = max(int(time.perf_counter() * 1000), self.ultimo_ts + 1)
             cuerpo = ej.detectar_cuerpo(self.detector, rgb, self.ultimo_ts)
+            cuerpo = self.suavizador.aplicar(cuerpo, time.perf_counter(), ej.ANCHO_VIDEO)
             self.mensaje = ej.analizar_cuerpo(cuerpo, sesion, ej.ANCHO_VIDEO, ej.ALTO_VIDEO)
 
             video = cv2.flip(bgr, 1)                              # vista de espejo
@@ -80,6 +85,13 @@ class EstadoApp:
             if sesion.descansando():
                 ej.dibujar_descanso(video, sesion)
             ej.dibujar_mensaje(video, self.mensaje, bool(sesion.correccion) and not sesion.descansando())
+
+            ahora = time.perf_counter()                           # FPS reales (promedio movil)
+            if self._t_fps is not None:
+                self.fps = 0.9 * self.fps + 0.1 / max(ahora - self._t_fps, 1e-3)
+            self._t_fps = ahora
+            cv2.putText(video, f"{self.fps:.0f} FPS", (video.shape[1] - 110, video.shape[0] - 100),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0) if self.fps >= 12 else (0, 0, 255), 2)
             return np.hstack([video, ej.dibujar_panel_cv(sesion)])
 
 
