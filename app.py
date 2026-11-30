@@ -63,6 +63,7 @@ class EstadoApp:
         self.ultimo_ts = 0
         self.fps = 0.0                         # fotogramas por segundo que procesa el servidor
         self._t_fps = None
+        self.mostrar_fps = False
         self.mensaje = ""
 
     def procesar(self, bgr):
@@ -90,8 +91,9 @@ class EstadoApp:
             if self._t_fps is not None:
                 self.fps = 0.9 * self.fps + 0.1 / max(ahora - self._t_fps, 1e-3)
             self._t_fps = ahora
-            cv2.putText(video, f"{self.fps:.0f} FPS", (video.shape[1] - 110, video.shape[0] - 100),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0) if self.fps >= 12 else (0, 0, 255), 2)
+            if self.mostrar_fps:                                  # solo con la tecla secreta F
+                cv2.putText(video, f"{self.fps:.0f} FPS", (video.shape[1] - 110, video.shape[0] - 100),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0) if self.fps >= 12 else (0, 0, 255), 2)
             return np.hstack([video, ej.dibujar_panel_cv(sesion)])
 
 
@@ -217,6 +219,12 @@ with col_controles:
             st.metric("Intentos rechazados", r["intentos_rechazados"])
         else:
             st.info("Todavía no hay repeticiones: no hay nada que guardar.")
+
+    # Boton secreto: invisible en la pagina, solo responde a la tecla F (muestra/oculta los FPS)
+    st.markdown("<style>.st-key-fps_secreto{position:absolute;width:1px;height:1px;overflow:hidden;"
+                "opacity:0;pointer-events:none;}</style>", unsafe_allow_html=True)
+    if st.button("FPS", key="fps_secreto", shortcut="F"):
+        estado.mostrar_fps = not estado.mostrar_fps
 
     if st.button("Nueva sesión", use_container_width=True):
         with estado.lock:
