@@ -31,6 +31,24 @@ if MODELO == "lite":
     ej.ARCHIVO_MODELO = ej.ARCHIVO_MODELO.replace("pose_landmarker_full", "pose_landmarker_lite")
 
 
+# Teclas: Streamlit reserva C (borrar cache) y R (recargar), asi que en la web
+# calibrar es K y descanso es D. Los textos del video se ajustan solos a estas teclas.
+TECLA_CALIBRAR, TECLA_DESCANSO = "K", "D"
+_REEMPLAZOS = [("Pulse C", f"Pulse {TECLA_CALIBRAR}"), ("(C)", f"({TECLA_CALIBRAR})"),
+            ("Pulse R", f"Pulse {TECLA_DESCANSO}"), ("(R)", f"({TECLA_DESCANSO})")]
+
+
+def _cambiar_teclas(texto):
+    for viejo, nuevo in _REEMPLAZOS:
+        texto = texto.replace(viejo, nuevo)
+    return texto
+
+
+_sin_tildes_original, _texto_centrado_original = ej.sin_tildes, ej.texto_centrado
+ej.sin_tildes = lambda texto: _sin_tildes_original(_cambiar_teclas(texto))
+ej.texto_centrado = lambda img, texto, *args, **kw: _texto_centrado_original(img, _cambiar_teclas(texto), *args, **kw)
+
+
 # ===============================================================
 # Estado de cada visitante: su Sesion, su detector y un candado
 # (el video corre en otro hilo, los botones en el hilo de Streamlit)
@@ -120,7 +138,8 @@ def servidores_ice():
 st.set_page_config(page_title="Ejercicio sentado", page_icon="💪", layout="wide")
 st.title("Ejercicio sentado")
 st.caption("Siéntese frente a la cámara y muestre de la cintura para arriba. "
-           "Pulse START, permita la cámara y luego Calibrar con los brazos en reposo.")
+        "Pulse START, permita la cámara y luego Calibrar con los brazos en reposo."
+        "(Si el modelo tiembla o falla calibre otra vez.)")
 
 col_video, col_controles = st.columns([3, 1])
 
@@ -142,31 +161,34 @@ with col_controles:
     sesion = estado.sesion
     st.subheader("Controles")
 
-    if st.button("Calibrar (C)", use_container_width=True, type="primary"):
+    st.caption("Atajos de teclado: haga clic en un espacio vacío de la página para que funcionen.")
+
+    if st.button("Calibrar", use_container_width=True, type="primary", shortcut=TECLA_CALIBRAR):
         with estado.lock:
             sesion.iniciar_calibracion()
-    if st.button("Sumar repetición (M)", use_container_width=True):
+    if st.button("Sumar repetición", use_container_width=True, shortcut="M"):
         with estado.lock:
             sesion.sumar_manual()
-    texto_r = "Omitir descanso (R)" if sesion.descansando() else f"Descanso {ej.DESCANSO_S // 60} min (R)"
-    if st.button(texto_r, use_container_width=True):
+    texto_r = "Omitir descanso" if sesion.descansando() else f"Descanso {ej.DESCANSO_S // 60} min"
+    if st.button(texto_r, use_container_width=True, shortcut=TECLA_DESCANSO):
         with estado.lock:
             sesion.alternar_descanso()
         st.rerun()                                       # para que cambie el texto del boton
 
-    nombres = list(ej.EJERCICIOS)
-    ejercicio = st.selectbox("Ejercicio (E)", nombres, index=nombres.index(sesion.ejercicio))
-    if ejercicio != sesion.ejercicio:
+    # Igual que en la version local: cada pulsacion pasa al siguiente ejercicio / modo de brazos
+    if st.button(f"Ejercicio: {sesion.ejercicio}", use_container_width=True, shortcut="E"):
+        nombres = list(ej.EJERCICIOS)
         with estado.lock:
-            sesion.cambiar_config(ejercicio=ejercicio)  # guarda lo hecho y pide recalibrar
-    modo = st.selectbox("Brazos (B)", ej.MODOS_BRAZO, index=ej.MODOS_BRAZO.index(sesion.modo))
-    if modo != sesion.modo:
+            sesion.cambiar_config(ejercicio=nombres[(nombres.index(sesion.ejercicio) + 1) % len(nombres)])
+        st.rerun()
+    if st.button(f"Brazos: {sesion.modo}", use_container_width=True, shortcut="B"):
         with estado.lock:
-            sesion.cambiar_config(modo=modo)
+            sesion.cambiar_config(modo=ej.MODOS_BRAZO[(ej.MODOS_BRAZO.index(sesion.modo) + 1) % len(ej.MODOS_BRAZO)])
+        st.rerun()
 
     st.divider()
     st.subheader("Resultados")
-    if st.button("Terminar y preparar JSON (Q)", use_container_width=True):
+    if st.button("Terminar y preparar JSON", use_container_width=True, shortcut="Q"):
         st.session_state.preparado = True
 
     if st.session_state.get("preparado"):
@@ -177,7 +199,7 @@ with col_controles:
         if hay_datos:
             nombre = f"sesion_{documento['sesion']['fecha']}_{documento['sesion']['hora_inicio'].replace(':', '-')}.json"
             st.download_button("Descargar JSON", json.dumps(documento, ensure_ascii=False, indent=2),
-                               file_name=nombre, mime="application/json", use_container_width=True)
+                            file_name=nombre, mime="application/json", use_container_width=True)
             r = documento["resumen"]
             st.metric("Repeticiones válidas", r["repeticiones_validas"])
             st.metric("Intentos rechazados", r["intentos_rechazados"])
