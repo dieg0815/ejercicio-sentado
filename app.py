@@ -14,6 +14,7 @@ import threading
 import time
 import urllib.request
 import base64
+import traceback
 
 import av
 import cv2
@@ -69,8 +70,25 @@ if "estado" not in st.session_state:
 estado = st.session_state.estado
 
 
+def imagen_error(bgr, texto):
+    # Si algo falla en el servidor, se muestra en el propio video en vez de fallar en silencio.
+    img = cv2.resize(bgr, (ej.ANCHO_VIDEO, ej.ALTO_VIDEO)) // 3
+    cv2.putText(img, "ERROR EN EL SERVIDOR", (20, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 0, 255), 3)
+    for i, linea in enumerate(ej.ajustar_texto(ej.sin_tildes(texto), ej.ANCHO_VIDEO - 40, 0.6, 1)[:12]):
+        cv2.putText(img, linea, (20, 100 + i * 32), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
+    return img
+
+
 def procesar_frame(frame: av.VideoFrame) -> av.VideoFrame:
-    salida = estado.procesar(frame.to_ndarray(format="bgr24"))
+    bgr = frame.to_ndarray(format="bgr24")
+    try:
+        salida = estado.procesar(bgr)
+        estado.error = None
+    except Exception as e:
+        if getattr(estado, "error", None) is None:          # se imprime una vez en los logs
+            traceback.print_exc()
+        estado.error = f"{type(e).__name__}: {e}"
+        salida = imagen_error(bgr, estado.error)
     return av.VideoFrame.from_ndarray(salida, format="bgr24")
 
 
@@ -116,6 +134,9 @@ with col_video:
         async_processing=True,
         video_html_attrs={"style": {"width": "100%"}, "controls": False, "autoPlay": True},
     )
+
+    if getattr(estado, "error", None):
+        st.error("Error al procesar el video: " + estado.error)
 
 with col_controles:
     sesion = estado.sesion
