@@ -1,5 +1,5 @@
 # Proyecto 2 - Ejercicio sentado - VERSION WEB (Streamlit)
-# Estructura de Datos TSI503 - Tercer parcial
+# Estructura de Datos - Tercer parcial
 #
 # Esta app NO repite la logica: importa todo (Sesion, medicion, dibujo, metricas) desde
 # ejercicio_sentado_local_v5.py, que debe estar en la MISMA carpeta. Solo cambia:
@@ -7,7 +7,6 @@
 #   - las teclas: ahora son botones
 #   - el JSON: se descarga con un boton (en el servidor los archivos se borran al reiniciar)
 #
-# Probar en tu PC:   streamlit run app.py
 
 import json
 import threading

@@ -1,5 +1,5 @@
 # Proyecto 2 - Ejercicio sentado (PoseLandmarker) - VERSION LOCAL v5
-# Estructura de Datos TSI503 - Tercer parcial
+# Estructura de Datos - Tercer parcial
 #
 # Camara + ventana de OpenCV (sin Gradio). Sigue AMBOS brazos a la vez.
 # Basta mostrar de la cintura para arriba (hombros y codos; en flexion de codo (curl), tambien munecas).
